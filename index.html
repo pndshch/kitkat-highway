@@ -1,0 +1,655 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>キットカット・ハイウェイ | KitKat Highway</title>
+<meta name="description" content="2026年キットカット強奪事件にインスパイア。トラックからキットカットを盗め——でも、いつ逃げる？足るを知る者は富む。">
+<meta property="og:title" content="キットカット・ハイウェイ">
+<meta property="og:description" content="欲張りすぎると全て失う。いつ逃げるか、それが問題だ。">
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body {
+  width: 100%; height: 100%;
+  overflow: hidden;
+  background: #1a1a2e;
+  font-family: 'Helvetica Neue', Arial, sans-serif;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+canvas { display: block; }
+
+/* HUD */
+.hud {
+  position: fixed;
+  top: 0; left: 0; right: 0;
+  padding: 10px 14px;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  z-index: 10;
+}
+
+.hud-left {
+  background: rgba(0,0,0,0.75);
+  border-radius: 12px;
+  padding: 8px 14px;
+  color: #fff;
+  backdrop-filter: blur(4px);
+}
+
+.hud-left .count {
+  font-size: 26px;
+  font-weight: 800;
+  color: #ff6b6b;
+}
+
+.hud-left .sub {
+  font-size: 11px;
+  color: #999;
+}
+
+#escape-btn {
+  background: linear-gradient(135deg, #00b894, #00cec9);
+  border: 2px solid rgba(255,255,255,0.2);
+  border-radius: 14px;
+  padding: 12px 18px;
+  color: #fff;
+  font-size: 15px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 4px 20px rgba(0,206,201,0.4);
+  animation: pulse 1.5s infinite;
+}
+
+@keyframes pulse {
+  0%, 100% { box-shadow: 0 4px 20px rgba(0,206,201,0.4); }
+  50% { box-shadow: 0 4px 30px rgba(0,206,201,0.7); }
+}
+
+#escape-btn:active { transform: scale(0.95); }
+
+/* Danger bar */
+.danger-wrap {
+  position: fixed;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  text-align: center;
+  z-index: 10;
+}
+.danger-wrap .label {
+  font-size: 9px;
+  letter-spacing: 2px;
+  color: #777;
+  margin-bottom: 4px;
+}
+.danger-track {
+  width: 180px;
+  height: 6px;
+  background: rgba(255,255,255,0.1);
+  border-radius: 3px;
+  overflow: hidden;
+}
+.danger-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #feca57, #ff6b6b, #ee5a24);
+  border-radius: 3px;
+  transition: width 0.3s;
+}
+
+/* Screens */
+.overlay {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: rgba(10,10,30,0.93);
+  z-index: 100;
+  padding: 20px;
+  text-align: center;
+  backdrop-filter: blur(8px);
+  overflow-y: auto;
+}
+.overlay h1 { font-size: 30px; color: #fff; margin-bottom: 6px; }
+.overlay h2 { font-size: 20px; margin-bottom: 14px; }
+.overlay p { color: #ccc; font-size: 13px; max-width: 320px; line-height: 1.7; margin-bottom: 10px; }
+.overlay .icon { font-size: 56px; margin-bottom: 14px; }
+.overlay .insight {
+  background: rgba(255,255,255,0.06);
+  border-left: 3px solid #feca57;
+  padding: 12px 16px;
+  margin: 14px 0;
+  max-width: 320px;
+  text-align: left;
+  border-radius: 0 8px 8px 0;
+}
+.overlay .insight p { color: #feca57; font-size: 12px; margin: 0; line-height: 1.8; }
+.overlay .stats { color: #888; font-size: 11px; margin: 6px 0; }
+.overlay button {
+  margin-top: 16px;
+  border: none;
+  border-radius: 12px;
+  padding: 14px 28px;
+  color: #fff;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.overlay button:active { transform: scale(0.95); }
+.btn-red { background: linear-gradient(135deg, #e74c3c, #c0392b); }
+.btn-green { background: linear-gradient(135deg, #00b894, #00cec9); }
+.good { color: #00b894; }
+.bad { color: #ff6b6b; }
+.hidden { display: none !important; }
+
+.controls-hint {
+  position: fixed;
+  bottom: 36px;
+  left: 50%;
+  transform: translateX(-50%);
+  color: #555;
+  font-size: 10px;
+  z-index: 10;
+  white-space: nowrap;
+}
+</style>
+</head>
+<body>
+
+<canvas id="c"></canvas>
+
+<!-- HUD -->
+<div class="hud hidden" id="hud">
+  <div class="hud-left">
+    <div>🍫 <span class="count" id="hud-bars">0</span></div>
+    <div class="sub" id="hud-kg">0.0 kg</div>
+  </div>
+  <button id="escape-btn" onclick="escapeNow()">🚨 逃げる！</button>
+</div>
+<div class="danger-wrap hidden" id="danger-wrap">
+  <div class="label">DANGER</div>
+  <div class="danger-track"><div class="danger-fill" id="danger-fill"></div></div>
+</div>
+
+<!-- Title -->
+<div class="overlay" id="scr-title">
+  <div class="icon">🍫🚚</div>
+  <h1>キットカット・ハイウェイ</h1>
+  <p>2026年3月、イタリア→ポーランド輸送中のトラックから<b style="color:#ff6b6b">41万本</b>のキットカットが消えた——</p>
+  <p>あなたは強奪犯。トラックの後ろにつけてキットカットを盗め。<br>でも欲張りすぎると……</p>
+  <p style="color:#feca57;font-weight:600;">「いつ逃げるか」それだけがルール。</p>
+  <p style="font-size:11px;color:#666;">← → / タップで車線変更 ｜ 逃げるボタンで脱出</p>
+  <button class="btn-red" onclick="startGame()">🚗 出発する</button>
+</div>
+
+<!-- Caught -->
+<div class="overlay hidden" id="scr-caught">
+  <div class="icon">🚔</div>
+  <h1>逮捕！</h1>
+  <h2 class="bad" id="caught-msg"></h2>
+  <p>全て没収された。あと少し早く逃げていれば……</p>
+  <div class="insight"><p>「足るを知る者は富む」— 老子<br><br>もう十分持っていたのに、「もう1本」が全てを失わせた。人生でも同じことが起きていないだろうか？</p></div>
+  <div class="stats" id="caught-stats"></div>
+  <button class="btn-red" onclick="startGame()">もう一度</button>
+</div>
+
+<!-- Escaped -->
+<div class="overlay hidden" id="scr-escape">
+  <div class="icon">🎉</div>
+  <h1>脱出成功！</h1>
+  <h2 class="good" id="esc-count"></h2>
+  <p id="esc-msg"></p>
+  <div class="insight"><p id="esc-insight"></p></div>
+  <div class="stats" id="esc-stats"></div>
+  <button class="btn-green" onclick="startGame()">もう一度（もっと取れる？）</button>
+</div>
+
+<script>
+// ─── Setup ───
+const C = document.getElementById('c');
+const X = C.getContext('2d');
+let W, H, dpr;
+let RX, RW, LW; // road x, road width, lane width
+const LANES = 3;
+
+function resize() {
+  dpr = window.devicePixelRatio || 1;
+  W = window.innerWidth;
+  H = window.innerHeight;
+  C.width = W * dpr;
+  C.height = H * dpr;
+  C.style.width = W + 'px';
+  C.style.height = H + 'px';
+  X.setTransform(dpr, 0, 0, dpr, 0, 0);
+  RW = Math.min(W * 0.82, 360);
+  RX = (W - RW) / 2;
+  LW = RW / LANES;
+}
+window.addEventListener('resize', resize);
+resize();
+
+// ─── State ───
+let state = 'title'; // title | play | over
+let bars = 0;
+let danger = 0;
+let bestEscape = 0;
+let attempts = 0;
+let stealCD = 0;
+let time = 0;
+let speed = 3;
+let roadY = 0;
+
+// Entities
+let van = { lane: 1, x: 0, y: 0 };
+let trucks = [];
+let cops = [];
+let sparks = [];
+let texts = [];
+
+function laneX(lane) { return RX + LW * lane + LW / 2; }
+
+function resetGame() {
+  bars = 0;
+  danger = 0;
+  stealCD = 0;
+  time = 0;
+  speed = 3;
+  roadY = 0;
+  trucks = [];
+  cops = [];
+  sparks = [];
+  texts = [];
+
+  van.lane = 1;
+  van.x = laneX(1);
+  van.y = H * 0.68;
+
+  // Spawn initial trucks on screen
+  for (let i = 0; i < 3; i++) {
+    trucks.push(makeTruck(H * 0.15 + i * 220));
+  }
+}
+
+function makeTruck(y) {
+  const lane = Math.floor(Math.random() * LANES);
+  return {
+    lane, x: laneX(lane), y: y != null ? y : -120,
+    kit: 4 + Math.floor(Math.random() * 8),
+    drift: speed * (0.55 + Math.random() * 0.15)
+  };
+}
+
+function makeCop() {
+  const lane = Math.floor(Math.random() * LANES);
+  const behind = Math.random() > 0.3;
+  return {
+    lane, x: laneX(lane),
+    y: behind ? H + 100 : -100,
+    behind,
+    spd: behind ? speed + 1.5 + danger * 2 : speed * 0.25,
+    siren: 0,
+    chase: danger > 0.4
+  };
+}
+
+// ─── Update ───
+function update(dt) {
+  if (state !== 'play') return;
+  time += dt;
+
+  // Van movement
+  const tx = laneX(van.lane);
+  van.x += (tx - van.x) * 0.18;
+
+  // Road scroll
+  const weightPen = Math.min(bars / 150, 0.6);
+  speed = 3 + Math.min(time / 30, 1.5) - weightPen;
+  if (speed < 1.5) speed = 1.5;
+  roadY = (roadY + speed * dt * 60) % 50;
+
+  // Steal cooldown
+  if (stealCD > 0) stealCD -= dt;
+
+  // Trucks
+  for (let t of trucks) {
+    t.y += (speed - t.drift) * dt * 60;
+    // Stealing
+    const dx = Math.abs(van.x - t.x);
+    const dy = van.y - t.y;
+    if (dx < LW * 0.55 && dy > 30 && dy < 100 && t.kit > 0 && stealCD <= 0) {
+      t.kit--;
+      bars++;
+      stealCD = 0.12;
+      danger = Math.min(danger + 0.018, 1);
+      texts.push({ x: van.x, y: van.y - 40, t: '+1🍫', c: '#ff6b6b', life: 1 });
+      for (let i = 0; i < 4; i++)
+        sparks.push({ x: t.x + (Math.random()-0.5)*20, y: t.y + 30, vx: (Math.random()-0.5)*4, vy: (Math.random()-0.5)*4, life: 0.6, c: '#e74c3c' });
+      hudUpdate();
+    }
+  }
+  trucks = trucks.filter(t => t.y < H + 150);
+  // Spawn trucks
+  if (Math.random() < (0.012 + danger * 0.008) * dt * 60) trucks.push(makeTruck());
+
+  // Cops
+  for (let c of cops) {
+    c.siren = (c.siren + dt * 4) % 1;
+    if (c.behind) {
+      c.y -= c.spd * dt * 60;
+    } else {
+      c.y += (speed - c.spd) * dt * 60;
+    }
+    if (c.chase) {
+      const cdx = van.x - c.x;
+      c.x += Math.sign(cdx) * 1.2 * dt * 60;
+    }
+    // Collision
+    if (Math.abs(van.x - c.x) < LW * 0.4 && Math.abs(van.y - c.y) < 50) {
+      gameOver();
+      return;
+    }
+  }
+  cops = cops.filter(c => c.y > -160 && c.y < H + 160);
+  const copChance = (0.002 + danger * 0.012) * dt * 60;
+  if (Math.random() < copChance && cops.length < 2 + Math.floor(danger * 5)) cops.push(makeCop());
+
+  // Danger rises
+  danger = Math.min(danger + 0.0002 * dt * 60, 1);
+  hudUpdate();
+
+  // Particles
+  for (let s of sparks) { s.x += s.vx; s.y += s.vy; s.life -= dt * 2; }
+  sparks = sparks.filter(s => s.life > 0);
+  for (let t of texts) { t.y -= 1.5; t.life -= dt * 1.5; }
+  texts = texts.filter(t => t.life > 0);
+}
+
+// ─── Draw ───
+function draw() {
+  X.fillStyle = '#1b3a1a';
+  X.fillRect(0, 0, W, H);
+
+  // Road
+  X.fillStyle = '#333';
+  X.fillRect(RX, 0, RW, H);
+
+  // Edge lines
+  X.fillStyle = '#f1c40f';
+  X.fillRect(RX - 3, 0, 3, H);
+  X.fillRect(RX + RW, 0, 3, H);
+
+  // Lane dashes
+  X.fillStyle = '#666';
+  for (let l = 1; l < LANES; l++) {
+    const lx = RX + LW * l;
+    for (let dy = -50; dy < H + 50; dy += 50) {
+      const yy = ((dy + roadY) % (H + 100)) - 50;
+      X.fillRect(lx - 1, yy, 2, 28);
+    }
+  }
+
+  // Trucks
+  for (const t of trucks) drawTruck(t);
+
+  // Cops
+  for (const c of cops) drawCop(c);
+
+  // Van
+  drawVan();
+
+  // Sparks
+  for (const s of sparks) {
+    X.globalAlpha = s.life;
+    X.fillStyle = s.c;
+    X.fillRect(s.x - 2, s.y - 2, 4, 4);
+  }
+  X.globalAlpha = 1;
+
+  // Floating text
+  for (const t of texts) {
+    X.globalAlpha = t.life;
+    X.font = 'bold 15px sans-serif';
+    X.textAlign = 'center';
+    X.fillStyle = t.c;
+    X.fillText(t.t, t.x, t.y);
+  }
+  X.globalAlpha = 1;
+
+  // Danger vignette
+  if (danger > 0.3) {
+    const a = (danger - 0.3) * 0.5;
+    X.strokeStyle = `rgba(255,50,50,${a})`;
+    X.lineWidth = 4;
+    X.strokeRect(2, 2, W - 4, H - 4);
+  }
+}
+
+function drawVan() {
+  const { x, y } = van;
+  const vw = LW * 0.52, vh = LW * 1.05;
+  // Shadow
+  X.fillStyle = 'rgba(0,0,0,0.3)';
+  X.fillRect(x - vw/2 + 3, y - vh/2 + 3, vw, vh);
+  // Body
+  X.fillStyle = '#2c2c2c';
+  roundRect(x - vw/2, y - vh/2, vw, vh, 5);
+  // Red stripe
+  X.fillStyle = '#d63031';
+  X.fillRect(x - vw/2 + 2, y - vh/2 + vh * 0.35, vw - 4, 4);
+  // Windshield
+  X.fillStyle = '#74b9ff';
+  roundRect(x - vw/3, y - vh/2 + 4, vw * 0.66, vh * 0.18, 2);
+  // Headlights
+  X.fillStyle = '#ffeaa7';
+  X.fillRect(x - vw/2 + 2, y + vh/2 - 6, 5, 4);
+  X.fillRect(x + vw/2 - 7, y + vh/2 - 6, 5, 4);
+  // Weight sag
+  if (bars > 0) {
+    const sag = Math.min(bars / 60, 1);
+    X.fillStyle = `rgba(255,100,100,${sag * 0.25})`;
+    X.fillRect(x - vw/2 - 2, y + vh/2 - 2, vw + 4, 4 + sag * 4);
+  }
+}
+
+function drawTruck(t) {
+  const tw = LW * 0.6, th = LW * 1.4;
+  // Shadow
+  X.fillStyle = 'rgba(0,0,0,0.3)';
+  X.fillRect(t.x - tw/2 + 3, t.y - th/2 + 3, tw, th);
+  // Cab (top)
+  X.fillStyle = '#0984e3';
+  roundRect(t.x - tw/2, t.y - th/2, tw, th * 0.3, 4);
+  // Cab windshield
+  X.fillStyle = '#2d3436';
+  X.fillRect(t.x - tw/3, t.y - th/2 + 4, tw * 0.66, th * 0.12);
+  // Cargo body
+  X.fillStyle = '#dfe6e9';
+  X.fillRect(t.x - tw/2, t.y - th/2 + th * 0.3, tw, th * 0.65);
+  // Cargo outline
+  X.strokeStyle = '#b2bec3';
+  X.lineWidth = 1;
+  X.strokeRect(t.x - tw/2, t.y - th/2 + th * 0.3, tw, th * 0.65);
+  // KitKat bars inside cargo
+  if (t.kit > 0) {
+    const rows = Math.min(t.kit, 5);
+    const barH = (th * 0.5) / 5;
+    for (let i = 0; i < rows; i++) {
+      X.fillStyle = i % 2 === 0 ? '#e74c3c' : '#c0392b';
+      X.fillRect(t.x - tw/2 + 4, t.y - th/2 + th * 0.35 + i * barH, tw - 8, barH - 1);
+    }
+    // "KitKat" text
+    X.fillStyle = '#fff';
+    X.font = 'bold 7px sans-serif';
+    X.textAlign = 'center';
+    X.fillText('KitKat', t.x, t.y + th * 0.08);
+  } else {
+    X.fillStyle = '#999';
+    X.font = '9px sans-serif';
+    X.textAlign = 'center';
+    X.fillText('空', t.x, t.y + 5);
+  }
+  // Rear lights
+  X.fillStyle = '#e74c3c';
+  X.fillRect(t.x - tw/2 + 1, t.y + th/2 - 4, 4, 3);
+  X.fillRect(t.x + tw/2 - 5, t.y + th/2 - 4, 4, 3);
+}
+
+function drawCop(c) {
+  const cw = LW * 0.48, ch = LW * 0.95;
+  // Shadow
+  X.fillStyle = 'rgba(0,0,0,0.3)';
+  X.fillRect(c.x - cw/2 + 3, c.y - ch/2 + 3, cw, ch);
+  // Body
+  X.fillStyle = '#f0f0f0';
+  roundRect(c.x - cw/2, c.y - ch/2, cw, ch, 4);
+  // Blue stripe
+  X.fillStyle = '#0984e3';
+  X.fillRect(c.x - cw/2, c.y - ch/2 + ch * 0.35, cw, 5);
+  // Siren
+  X.fillStyle = c.siren > 0.5 ? '#e74c3c' : '#0984e3';
+  X.beginPath();
+  X.arc(c.x - 5, c.y - ch/2 + 5, 3.5, 0, Math.PI * 2);
+  X.fill();
+  X.fillStyle = c.siren > 0.5 ? '#0984e3' : '#e74c3c';
+  X.beginPath();
+  X.arc(c.x + 5, c.y - ch/2 + 5, 3.5, 0, Math.PI * 2);
+  X.fill();
+  // Windshield
+  X.fillStyle = '#74b9ff';
+  X.fillRect(c.x - cw/3, c.y - ch/2 + 10, cw * 0.66, ch * 0.14);
+  // "POLICE" text
+  X.fillStyle = '#0984e3';
+  X.font = 'bold 6px sans-serif';
+  X.textAlign = 'center';
+  X.fillText('POLICE', c.x, c.y + ch * 0.15);
+}
+
+function roundRect(x, y, w, h, r) {
+  X.beginPath();
+  X.moveTo(x + r, y);
+  X.lineTo(x + w - r, y);
+  X.quadraticCurveTo(x + w, y, x + w, y + r);
+  X.lineTo(x + w, y + h - r);
+  X.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  X.lineTo(x + r, y + h);
+  X.quadraticCurveTo(x, y + h, x, y + h - r);
+  X.lineTo(x, y + r);
+  X.quadraticCurveTo(x, y, x + r, y);
+  X.closePath();
+  X.fill();
+}
+
+// ─── HUD ───
+function hudUpdate() {
+  document.getElementById('hud-bars').textContent = bars;
+  document.getElementById('hud-kg').textContent = (bars * 0.029).toFixed(1) + ' kg';
+  document.getElementById('danger-fill').style.width = (danger * 100) + '%';
+}
+
+// ─── Game Flow ───
+function show(id) { document.getElementById(id).classList.remove('hidden'); }
+function hide(id) { document.getElementById(id).classList.add('hidden'); }
+
+function startGame() {
+  hide('scr-title'); hide('scr-caught'); hide('scr-escape');
+  show('hud'); show('danger-wrap');
+  state = 'play';
+  attempts++;
+  resetGame();
+  hudUpdate();
+}
+
+function gameOver() {
+  state = 'over';
+  hide('hud'); hide('danger-wrap');
+  document.getElementById('caught-msg').textContent = bars + '本 持っていたのに…全没収';
+  document.getElementById('caught-stats').textContent = `${attempts}回目 ｜ 最高脱出: ${bestEscape}本`;
+  show('scr-caught');
+}
+
+function escapeNow() {
+  if (state !== 'play') return;
+  state = 'over';
+  hide('hud'); hide('danger-wrap');
+
+  if (bars > bestEscape) bestEscape = bars;
+
+  document.getElementById('esc-count').textContent = bars + '本 ゲット！';
+
+  let msg, insight;
+  if (bars === 0) {
+    msg = '……何も盗まずに逃げた。賢いのか、臆病なのか。';
+    insight = '行動しないことも一つの選択。でも、リスクを取らなければ何も得られない——それでも「取らない」と決められる強さがある。';
+  } else if (bars < 8) {
+    msg = '慎重派。少しだけ手に入れて、安全に逃げた。';
+    insight = '「少なくても確実に」は最も賢い戦略かもしれない。心理学では「サティスファイサー（満足型）」と呼ぶ。完璧を追わない人ほど幸福度が高いという研究がある。';
+  } else if (bars < 25) {
+    msg = 'バランス型。リスクとリターンを見極めた。';
+    insight = '「やめどき」を決められる人は、始められる人より少ない。ギャンブルでも仕事でも恋愛でも、「もう十分」と言える力が一番難しい。';
+  } else if (bars < 50) {
+    msg = 'かなりの大胆さ。スリルを楽しんだね。';
+    insight = '脳はドーパミンに騙される。「もう1本」の快感は、すでに持っている100本の安心より強く感じる。この非対称こそが、人が過剰に求め続ける理由。';
+  } else {
+    msg = '伝説の大強奪！ でも、本当に全部必要だった？';
+    insight = 'もし次に「もう1本」を取りに行っていたら？ 成功は「まだ足りない」という感覚を麻痺させる。ヘッジファンドの破綻も帝国の崩壊も、この「もう少しだけ」から始まった。';
+  }
+
+  document.getElementById('esc-msg').textContent = msg;
+  document.getElementById('esc-insight').textContent = insight;
+  document.getElementById('esc-stats').textContent = `${attempts}回目 ｜ 最高脱出: ${bestEscape}本`;
+  show('scr-escape');
+}
+
+// ─── Input ───
+let touchX0 = null;
+
+document.addEventListener('keydown', e => {
+  if (state !== 'play') return;
+  if (e.key === 'ArrowLeft' || e.key === 'a') van.lane = Math.max(0, van.lane - 1);
+  else if (e.key === 'ArrowRight' || e.key === 'd') van.lane = Math.min(LANES - 1, van.lane + 1);
+  else if (e.key === ' ' || e.key === 'Escape') escapeNow();
+});
+
+C.addEventListener('touchstart', e => {
+  if (state !== 'play') return;
+  touchX0 = e.touches[0].clientX;
+}, { passive: true });
+
+C.addEventListener('touchmove', e => {
+  if (state !== 'play' || touchX0 == null) return;
+  e.preventDefault();
+  const dx = e.touches[0].clientX - touchX0;
+  if (Math.abs(dx) > 28) {
+    van.lane = dx > 0 ? Math.min(LANES - 1, van.lane + 1) : Math.max(0, van.lane - 1);
+    touchX0 = e.touches[0].clientX;
+  }
+}, { passive: false });
+
+C.addEventListener('touchend', () => { touchX0 = null; });
+
+C.addEventListener('click', e => {
+  if (state !== 'play') return;
+  const mx = e.clientX;
+  if (mx < W / 2) van.lane = Math.max(0, van.lane - 1);
+  else van.lane = Math.min(LANES - 1, van.lane + 1);
+});
+
+// ─── Loop ───
+let lastT = 0;
+function loop(ts) {
+  const dt = Math.min((ts - lastT) / 1000, 0.05);
+  lastT = ts;
+  update(dt);
+  draw();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(ts => { lastT = ts; loop(ts); });
+</script>
+</body>
+</html>
